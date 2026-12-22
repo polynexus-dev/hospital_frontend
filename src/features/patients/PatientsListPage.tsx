@@ -6,6 +6,8 @@ import { Button } from "../../components/ui/Button"
 import { NeutralTag } from "../../components/ui/Pill"
 import { ErrorState, LoadingState } from "../../components/ui/QueryStates"
 import { createPatient, listPatients } from "../../api/patients"
+import { getFrontDeskQueue, listOptions, updateQueueStatus } from "../../api/frontdesk"
+import type { FrontDeskQueueItem, QueueStatus } from "../../api/frontdesk"
 import { listHospitals } from "../../api/hospitals"
 import { switchHospital } from "../../api/auth"
 import { extractApiError } from "../../api/client"
@@ -27,6 +29,11 @@ export function PatientsListPage() {
   const [revealReason, setRevealReason] = useState("")
   const [mutationError, setMutationError] = useState<string | null>(null)
   const [selectedBranch, setSelectedBranch] = useState<string>(user?.hospital || "")
+  const [activeTab, setActiveTab] = useState<"patients" | "queue">("queue")
+  const [queueDoctor, setQueueDoctor] = useState("")
+  const [queueStatusFilter, setQueueStatusFilter] = useState<"" | QueueStatus>("pending")
+  const [draftStatuses, setDraftStatuses] = useState<Record<number, QueueStatus>>({})
+  const [queueError, setQueueError] = useState<string | null>(null)
 
   const canViewSensitive = user?.permissions?.includes("patients.view_sensitive_demographics") ?? false
 
@@ -92,6 +99,39 @@ export function PatientsListPage() {
     queryKey: ["patients", search],
     queryFn: () => listPatients(search),
   })
+
+  const { data: queueDoctors } = useQuery({
+    queryKey: ["frontdesk-queue-doctors"],
+    queryFn: () => listOptions<{ id: number; name: string; speciality?: string }>("/doctors/?page_size=300&is_active=true"),
+  })
+
+  const { data: queueData, isLoading: queueLoading, isError: queueLoadError } = useQuery({
+    queryKey: ["frontdesk-queue", queueDoctor, queueStatusFilter],
+    queryFn: () => getFrontDeskQueue({ doctor: queueDoctor || undefined, status: queueStatusFilter || undefined }),
+  })
+
+  const queueStatusMutation = useMutation({
+    mutationFn: ({ appointmentId, status }: { appointmentId: number; status: QueueStatus }) =>
+      updateQueueStatus(appointmentId, status),
+    onSuccess: (updated) => {
+      setQueueError(null)
+      setDraftStatuses((prev) => ({ ...prev, [updated.appointment_id]: updated.queue_status }))
+      queryClient.invalidateQueries({ queryKey: ["frontdesk-queue"] })
+    },
+    onError: (err) => {
+      setQueueError(extractApiError(err, "Failed to update queue status."))
+    },
+  })
+
+  const orderedQueue = useMemo(() => {
+    const items = queueData?.results ?? []
+    const rank: Record<QueueStatus, number> = { in_progress: 0, pending: 1, done: 2 }
+    return [...items].sort((a, b) => rank[a.queue_status] - rank[b.queue_status])
+  }, [queueData?.results])
+
+  const currentQueueItem: FrontDeskQueueItem | null = useMemo(() => {
+    return orderedQueue.find((item) => item.queue_status !== "done") ?? orderedQueue[0] ?? null
+  }, [orderedQueue])
 
   const createMutation = useMutation({
     mutationFn: createPatient,
@@ -233,98 +273,357 @@ export function PatientsListPage() {
         </div>
       )}
 
-      <Card className="p-4 border border-border shadow-xs">
-        <div className="flex gap-2">
-          <input
-            type="text"
-            placeholder="Search by patient name, mobile, MRN, email..."
-            className="flex-1 px-4 py-2 rounded-lg border border-border-strong bg-white text-ink focus:outline-none focus:ring-2 focus:ring-success text-sm"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+      {/* Directory Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+        <div className="flex items-center gap-2" role="tablist" aria-label="Patient Directory views">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "queue"}
+            onClick={() => setActiveTab("queue")}
+            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2 ${activeTab === "queue"
+              ? "bg-brand text-white shadow-xs"
+              : "bg-white text-ink-3 border border-border hover:bg-page"
+              }`}
+          >
+            <span>Patient Queue</span>
+            {queueData?.summary && (
+              <span
+                className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${activeTab === "queue" ? "bg-white/20 text-white" : "bg-chip-bg text-ink-2"
+                  }`}
+              >
+                {queueData.summary.pending}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "patients"}
+            onClick={() => setActiveTab("patients")}
+            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${activeTab === "patients"
+              ? "bg-brand text-white shadow-xs"
+              : "bg-white text-ink-3 border border-border hover:bg-page"
+              }`}
+          >
+            List of Patients
+          </button>
         </div>
-      </Card>
 
-      {isLoading && <LoadingState />}
-      {isError && <ErrorState />}
+        {currentQueueItem && (
+          <button
+            type="button"
+            onClick={() => navigate(`/patients/${currentQueueItem.patient_id}`)}
+            className="px-3 py-1.5 rounded-lg bg-accent-tint border border-accent/30 hover:border-accent flex flex-wrap items-center gap-2 text-left transition-colors"
+            title="Open current patient 360"
+          >
+            <span className="text-[11px] font-bold uppercase tracking-wider text-accent">Current</span>
+            <span className="px-1.5 py-0.5 rounded bg-accent text-white font-mono text-xs font-bold">
+              #{currentQueueItem.token_no ?? "—"}
+            </span>
+            <span className="text-xs font-bold text-ink">{currentQueueItem.patient_name}</span>
+            <span className="text-[11px] font-mono text-ink-3">{currentQueueItem.uhid}</span>
+            <span className="text-[11px] text-ink-3">
+              · {currentQueueItem.doctor_name}
+              {currentQueueItem.slot_start_time ? ` (${currentQueueItem.slot_start_time.slice(0, 5)}–${currentQueueItem.slot_end_time?.slice(0, 5)})` : ""}
+            </span>
+          </button>
+        )}
+      </div>
 
-      {!isLoading && !isError && (
-        <Card className="overflow-hidden border border-border shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-ink-2">
-              <thead className="bg-page text-ink-2 border-b border-border">
+      {activeTab === "queue" && <Card className="p-4 border border-border shadow-xs space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div>
+              <h2 className="text-base font-bold text-ink">Patient Queue {queueData?.date ? `(${queueData.date})` : ""}</h2>
+              <p className="text-xs text-ink-3">Top-most active patient is current. Update status to advance the queue.</p>
+            </div>
+            {currentQueueItem && (
+              <div className="px-3 py-1.5 rounded-lg bg-accent-tint border border-accent/30 flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-accent">Current Token</span>
+                <span className="text-sm font-bold font-mono text-accent">
+                  #{currentQueueItem.token_no ?? "—"}
+                </span>
+                <span className="text-xs font-bold text-ink">
+                  {currentQueueItem.patient_name}
+                </span>
+                <span className="text-[11px] font-mono text-ink-3">
+                  ({currentQueueItem.uhid})
+                </span>
+                <span className="text-[11px] text-ink-3">
+                  · {currentQueueItem.doctor_name}
+                  {currentQueueItem.department_name ? ` · ${currentQueueItem.department_name}` : ""}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {queueData?.summary && (
+              <div className="flex items-center gap-1.5 text-xs mr-1">
+                <NeutralTag>Total: {queueData.summary.total}</NeutralTag>
+                <span className="px-2 py-0.5 rounded bg-warning-bg text-warning-text font-semibold">Pending: {queueData.summary.pending}</span>
+                <span className="px-2 py-0.5 rounded bg-brand-tint text-brand-dark font-semibold">In Progress: {queueData.summary.in_progress}</span>
+                <span className="px-2 py-0.5 rounded bg-success-bg text-success-text font-semibold">Done: {queueData.summary.done}</span>
+              </div>
+            )}
+            <select
+              aria-label="Filter queue by doctor"
+              className="px-2.5 py-1.5 rounded-lg border border-border-strong bg-white text-ink text-xs"
+              value={queueDoctor}
+              onChange={(e) => setQueueDoctor(e.target.value)}
+            >
+              <option value="">All Doctors</option>
+              {(queueDoctors ?? []).map((d) => (
+                <option key={d.id} value={d.id}>
+                  Dr. {d.name}{d.speciality ? ` · ${d.speciality}` : ""}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter queue by status"
+              className="px-2.5 py-1.5 rounded-lg border border-border-strong bg-white text-ink text-xs"
+              value={queueStatusFilter}
+              onChange={(e) => setQueueStatusFilter(e.target.value as "" | QueueStatus)}
+            >
+              <option value="">All Statuses</option>
+              <option value="pending">Pending</option>
+              <option value="in_progress">In Progress</option>
+              <option value="done">Done</option>
+            </select>
+          </div>
+        </div>
+
+        {queueError && (
+          <div className="text-xs text-danger-text bg-danger-bg border border-danger/30 rounded-lg px-3 py-2">
+            {queueError}
+          </div>
+        )}
+
+        {queueLoading ? (
+          <div className="text-xs text-ink-4 py-3">Loading queue...</div>
+        ) : queueLoadError ? (
+          <div className="text-xs text-danger-text py-3">Unable to load front-desk queue.</div>
+        ) : orderedQueue.length === 0 ? (
+          <div className="text-xs text-ink-4 py-3">No patients in the queue for the selected filter.</div>
+        ) : (
+          <div className="overflow-x-auto border border-border rounded-xl">
+            <table className="w-full text-left text-xs text-ink-2">
+              <thead className="bg-page text-ink-3 border-b border-border uppercase tracking-wider text-[11px]">
                 <tr>
-                  <th className="px-6 py-3 font-semibold">Patient Name</th>
-                  <th className="px-6 py-3 font-semibold">Mobile</th>
-                  <th className="px-6 py-3 font-semibold">Gender</th>
-                  <th className="px-6 py-3 font-semibold">Language</th>
-                  <th className="px-6 py-3 font-semibold">City</th>
-                  <th className="px-6 py-3 font-semibold">Insurance</th>
-                  <th className="px-6 py-3 font-semibold text-right">Actions</th>
+                  <th className="px-3 py-2.5 font-semibold">Token</th>
+                  <th className="px-3 py-2.5 font-semibold">Patient</th>
+                  <th className="px-3 py-2.5 font-semibold">Doctor &amp; Slot</th>
+                  <th className="px-3 py-2.5 font-semibold">Status</th>
+                  <th className="px-3 py-2.5 font-semibold text-right">Update Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {patients.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-6 py-8 text-center text-slate-400">
-                      No patients found matching your search.
-                    </td>
-                  </tr>
-                ) : (
-                  patients.map((p) => (
+                {orderedQueue.map((item, idx) => {
+                  const isCurrent = currentQueueItem?.appointment_id === item.appointment_id && item.queue_status !== "done"
+                  const selectedStatus = draftStatuses[item.appointment_id] ?? item.queue_status
+                  const isUpdating =
+                    queueStatusMutation.isPending &&
+                    queueStatusMutation.variables?.appointmentId === item.appointment_id
+
+                  return (
                     <tr
-                      key={p.id}
-                      className="hover:bg-page cursor-pointer transition-colors"
-                      onClick={() => navigate(`/patients/${p.id}`)}
+                      key={item.appointment_id}
+                      className={isCurrent ? "bg-accent-tint/50" : "bg-white hover:bg-page/60"}
                     >
-                      <td className="px-6 py-4 font-semibold text-ink">
-                        {p.full_name || `${p.first_name} ${p.last_name}`}
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`px-2 py-0.5 rounded font-mono text-xs font-bold ${isCurrent
+                              ? "bg-accent text-white"
+                              : "bg-chip-bg text-ink-2 border border-border"
+                              }`}
+                          >
+                            #{item.token_no ?? "—"}
+                          </span>
+                          {isCurrent && (
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-accent">
+                              Current
+                            </span>
+                          )}
+                          {!isCurrent && idx === 1 && currentQueueItem && item.queue_status !== "done" && (
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-4">
+                              Next
+                            </span>
+                          )}
+                        </div>
                       </td>
-                      <td className="px-6 py-4 text-ink-2">
-                        {canViewSensitive || revealedPatientIds.includes(p.id) ? (
-                          <span className="font-mono">{p.mobile}</span>
-                        ) : (
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-ink-4">{maskPhone(p.mobile)}</span>
-                            <button
-                              type="button"
-                              title="Reveal PII with Audit Log"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                setRevealTargetPatient(p)
-                              }}
-                              className="text-xs px-2 py-0.5 bg-chip-bg hover:bg-border-soft border border-border-strong rounded text-ink-2 font-semibold"
-                            >
-                              👁️ Reveal
-                            </button>
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-6 py-4 capitalize text-ink-2">{p.gender || "N/A"}</td>
-                      <td className="px-6 py-4">
-                        <NeutralTag>{(p.preferred_language || "en").toUpperCase()}</NeutralTag>
-                      </td>
-                      <td className="px-6 py-4 text-ink-2">{p.city || "—"}</td>
-                      <td className="px-6 py-4 text-ink-2">{p.insurance_provider || "Self-pay"}</td>
-                      <td className="px-6 py-4 text-right">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            navigate(`/patients/${p.id}`)
-                          }}
+                      <td className="px-3 py-2.5">
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/patients/${item.patient_id}`)}
+                          className="font-bold text-sm text-ink hover:text-brand text-left"
                         >
-                          View 360 →
-                        </Button>
+                          {item.patient_name}
+                        </button>
+                        <div className="text-[11px] text-ink-4 font-mono">
+                          {item.uhid} · {item.visit_number}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <div className="font-medium text-ink">
+                          {item.doctor_name}
+                          {item.department_name ? ` · ${item.department_name}` : ""}
+                        </div>
+                        <div className="text-[11px] text-ink-4">
+                          {item.slot_start_time?.slice(0, 5)} – {item.slot_end_time?.slice(0, 5)}
+                          {item.bill_status ? ` · Bill: ${item.bill_status}` : ""}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[11px] font-semibold capitalize ${item.queue_status === "in_progress"
+                            ? "bg-brand-tint text-brand-dark"
+                            : item.queue_status === "done"
+                              ? "bg-success-bg text-success-text"
+                              : "bg-warning-bg text-warning-text"
+                            }`}
+                        >
+                          {item.queue_status.replace("_", " ")}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <select
+                            aria-label={`Queue status for ${item.patient_name}`}
+                            className="h-8 px-2 rounded-lg border border-border-strong bg-white text-ink text-xs"
+                            value={selectedStatus}
+                            onChange={(e) =>
+                              setDraftStatuses((prev) => ({
+                                ...prev,
+                                [item.appointment_id]: e.target.value as QueueStatus,
+                              }))
+                            }
+                          >
+                            <option value="pending">Pending</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="done">Done</option>
+                          </select>
+                          <Button
+                            size="sm"
+                            variant={isCurrent ? "primary" : "secondary"}
+                            disabled={isUpdating}
+                            onClick={() =>
+                              queueStatusMutation.mutate({
+                                appointmentId: item.appointment_id,
+                                status: selectedStatus,
+                              })
+                            }
+                          >
+                            {isUpdating ? "Updating..." : "Update Status"}
+                          </Button>
+                        </div>
                       </td>
                     </tr>
-                  ))
-                )}
+                  )
+                })}
               </tbody>
             </table>
           </div>
-        </Card>
+        )}
+      </Card>}
+
+      {activeTab === "patients" && (
+        <>
+          <Card className="p-4 border border-border shadow-xs">
+            <div className="flex gap-2">
+              <input
+                type="text"
+                placeholder="Search by patient name, mobile, MRN, email..."
+                className="flex-1 px-4 py-2 rounded-lg border border-border-strong bg-white text-ink focus:outline-none focus:ring-2 focus:ring-success text-sm"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+          </Card>
+
+          {isLoading && <LoadingState />}
+          {isError && <ErrorState />}
+
+          {!isLoading && !isError && (
+            <Card className="overflow-hidden border border-border shadow-xs">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm text-ink-2">
+                  <thead className="bg-page text-ink-2 border-b border-border">
+                    <tr>
+                      <th className="px-6 py-3 font-semibold">Patient Name</th>
+                      <th className="px-6 py-3 font-semibold">Mobile</th>
+                      <th className="px-6 py-3 font-semibold">Gender</th>
+                      <th className="px-6 py-3 font-semibold">Language</th>
+                      <th className="px-6 py-3 font-semibold">City</th>
+                      <th className="px-6 py-3 font-semibold">Insurance</th>
+                      <th className="px-6 py-3 font-semibold text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {patients.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-6 py-8 text-center text-slate-400">
+                          No patients found matching your search.
+                        </td>
+                      </tr>
+                    ) : (
+                      patients.map((p) => (
+                        <tr
+                          key={p.id}
+                          className="hover:bg-page cursor-pointer transition-colors"
+                          onClick={() => navigate(`/patients/${p.id}`)}
+                        >
+                          <td className="px-6 py-4 font-semibold text-ink">
+                            {p.full_name || `${p.first_name} ${p.last_name}`}
+                          </td>
+                          <td className="px-6 py-4 text-ink-2">
+                            {canViewSensitive || revealedPatientIds.includes(p.id) ? (
+                              <span className="font-mono">{p.mobile}</span>
+                            ) : (
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-ink-4">{maskPhone(p.mobile)}</span>
+                                <button
+                                  type="button"
+                                  title="Reveal PII with Audit Log"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    setRevealTargetPatient(p)
+                                  }}
+                                  className="text-xs px-2 py-0.5 bg-chip-bg hover:bg-border-soft border border-border-strong rounded text-ink-2 font-semibold"
+                                >
+                                  👁️ Reveal
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-6 py-4 capitalize text-ink-2">{p.gender || "N/A"}</td>
+                          <td className="px-6 py-4">
+                            <NeutralTag>{(p.preferred_language || "en").toUpperCase()}</NeutralTag>
+                          </td>
+                          <td className="px-6 py-4 text-ink-2">{p.city || "—"}</td>
+                          <td className="px-6 py-4 text-ink-2">{p.insurance_provider || "Self-pay"}</td>
+                          <td className="px-6 py-4 text-right">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                navigate(`/patients/${p.id}`)
+                              }}
+                            >
+                              View 360 →
+                            </Button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          )}
+        </>
       )}
 
       {/* New Patient Modal */}
@@ -614,27 +913,24 @@ export function PatientsListPage() {
               <button
                 type="button"
                 onClick={() => setNoticeLang("en")}
-                className={`px-3 py-1 rounded-md font-bold transition-colors ${
-                  noticeLang === "en" ? "bg-white text-ink shadow-2xs" : "text-ink-3"
-                }`}
+                className={`px-3 py-1 rounded-md font-bold transition-colors ${noticeLang === "en" ? "bg-white text-ink shadow-2xs" : "text-ink-3"
+                  }`}
               >
                 English
               </button>
               <button
                 type="button"
                 onClick={() => setNoticeLang("hi")}
-                className={`px-3 py-1 rounded-md font-bold transition-colors ${
-                  noticeLang === "hi" ? "bg-white text-ink shadow-2xs" : "text-ink-3"
-                }`}
+                className={`px-3 py-1 rounded-md font-bold transition-colors ${noticeLang === "hi" ? "bg-white text-ink shadow-2xs" : "text-ink-3"
+                  }`}
               >
                 हिंदी (Hindi)
               </button>
               <button
                 type="button"
                 onClick={() => setNoticeLang("mr")}
-                className={`px-3 py-1 rounded-md font-bold transition-colors ${
-                  noticeLang === "mr" ? "bg-white text-ink shadow-2xs" : "text-ink-3"
-                }`}
+                className={`px-3 py-1 rounded-md font-bold transition-colors ${noticeLang === "mr" ? "bg-white text-ink shadow-2xs" : "text-ink-3"
+                  }`}
               >
                 मराठी (Marathi)
               </button>

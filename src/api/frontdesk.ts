@@ -40,6 +40,42 @@ export interface PinLookup {
   areas?: string[]
 }
 
+export interface RegistrationPayload {
+  register_only?: boolean
+  patient_id?: number
+  patient?: Record<string, unknown>
+  confirm_not_duplicate?: boolean
+  abha_number?: string
+  consents?: { notice: number; status: string; method: string }[]
+  visit: {
+    doctor?: number | string
+    slot?: number | string | null
+    department?: number | string | null
+    visit_type?: string
+    case_type?: string
+    payer_type?: string
+    rate_category?: string
+    corporate_client?: number | string | null
+    tpa?: number | string | null
+    insurance_policy?: number | string | null
+    scheme?: number | string | null
+    campaign?: number | string | null
+    referred_by?: number | string | null
+    referral_note?: string
+    marketing_person?: number | string | null
+  }
+  billing: {
+    packages?: number[]
+    discount_percent?: string
+    discount_amount?: string
+    discount_reason?: string
+    approver?: number
+    approver_password?: string
+    settlement: "receipt" | "credit"
+    payments: { method: string; amount: string | number; reference?: string }[]
+  }
+}
+
 export interface RegistrationResult {
   patient: { id: number; uhid: string; full_name: string }
   visit: { id: number; visit_number: string; token: number | null; visit_type_label: string; doctor_name: string; department_name: string | null } | null
@@ -60,7 +96,7 @@ export function previewVisit(params: Record<string, string>) {
   return api.get<FrontDeskPreview>(`/frontdesk/preview/?${qs}`)
 }
 
-export function registerVisit(body: Record<string, unknown>) {
+export function registerVisit(body: RegistrationPayload | Record<string, unknown>) {
   return api.post<RegistrationResult>("/frontdesk/registrations/", body)
 }
 
@@ -90,6 +126,54 @@ export function advanceBalance(patientId: number) {
 
 export function printDocument(path: string) {
   return api.getBlob(path.replace(/^\/api\/v1/, ""))
+}
+
+export type QueueStatus = "pending" | "in_progress" | "done"
+
+export interface FrontDeskQueueItem {
+  appointment_id: number
+  visit_id: number
+  visit_number: string
+  patient_id: number
+  patient_name: string
+  uhid: string
+  mobile: string
+  doctor_id: number
+  doctor_name: string
+  department_name: string | null
+  token_no: number | null
+  slot_id: number | null
+  appointment_date: string
+  slot_start_time: string
+  slot_end_time: string
+  appointment_status: string
+  queue_status: QueueStatus
+  bill_id: number | null
+  bill_number: string | null
+  bill_status: string | null
+  bill_net_amount: number
+  bill_balance: number
+}
+
+export interface FrontDeskQueueResponse {
+  date: string
+  summary: {
+    total: number
+    pending: number
+    in_progress: number
+    done: number
+  }
+  results: FrontDeskQueueItem[]
+}
+
+export function getFrontDeskQueue(params?: { doctor?: string | number; status?: string }) {
+  const entries = Object.entries(params ?? {}).filter(([, v]) => v !== undefined && v !== "")
+  const qs = new URLSearchParams(entries.map(([k, v]) => [k, String(v)])).toString()
+  return api.get<FrontDeskQueueResponse>(`/frontdesk/queue/${qs ? `?${qs}` : ""}`)
+}
+
+export function updateQueueStatus(appointmentId: number, status: QueueStatus) {
+  return api.patch<FrontDeskQueueItem>(`/frontdesk/queue/${appointmentId}/status/`, { status })
 }
 
 /** Rows from any paginated list endpoint; an endpoint the hospital hasn't licensed just gives none. */
