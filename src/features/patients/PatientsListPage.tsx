@@ -366,10 +366,6 @@ export function PatientsListPage() {
               </div>
             </Card>
           )}
-        </>
-      )}
-        </>
-      )}
 
       {/* New Patient Modal */}
       {isModalOpen && (
