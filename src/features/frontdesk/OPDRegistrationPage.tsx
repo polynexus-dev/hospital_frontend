@@ -40,7 +40,7 @@ const blankPatient = () => ({
 })
 
 const blankVisit = () => ({
-  department: "", doctor: "", visit_type: "", case_type: "new_complaint", payer_type: "self", rate_category: "",
+  department: "", doctor: "", slot: "", visit_type: "", case_type: "new_complaint", payer_type: "self", rate_category: "",
   corporate_client: "", tpa: "", scheme: "", campaign: "", insurance_policy: "", referred_by: "", referral_note: "", marketing_person: "",
 })
 
@@ -106,6 +106,12 @@ export function OPDRegistrationPage() {
     () => (doctors.data ?? []).filter((d) => !visit.department || String(d.department) === String(visit.department)),
     [doctors.data, visit.department],
   )
+  const today = new Date().toISOString().slice(0, 10)
+  const slots = useQuery({
+    queryKey: ["fd-slots", visit.doctor, today],
+    queryFn: () => listOptions<Row>(`/slots/available/?doctor=${visit.doctor}&date=${today}`),
+    enabled: !registerOnly && !!visit.doctor,
+  })
 
   // --- live preview: new/follow-up and the charges
   const preview = useQuery({
@@ -187,14 +193,26 @@ export function OPDRegistrationPage() {
     if (useAge) delete p.date_of_birth
     else { delete p.age_years; delete p.age_months }
     if (p.nationality === "IN") p.passport_number = ""
-    const v: Row = Object.fromEntries(Object.entries(visit).filter(([, val]) => val !== ""))
+    const nullableVisitKeys = [
+      "department", "slot", "corporate_client", "tpa", "insurance_policy",
+      "scheme", "campaign", "referred_by", "marketing_person",
+    ] as const
+    const v: Row = {
+      ...visit,
+      visit_type: visit.visit_type || preview.data?.visit_type || "new",
+      rate_category: visit.rate_category || preview.data?.policy?.default_rate_category || "general",
+      referral_note: visit.referral_note ?? "",
+    }
+    for (const k of nullableVisitKeys) {
+      if (v[k] === "") v[k] = null
+    }
     const body: Row = {
       ...(registerOnly ? { register_only: true } : {}),
       ...(existing ? { patient_id: existing.id } : { patient: p }),
       confirm_not_duplicate: confirmNotDuplicate,
       abha_number: abha,
       consents: Object.entries(consents).filter(([, on]) => on).map(([notice]) => ({ notice: Number(notice), status: "granted", method: consentMethod })),
-      visit: registerOnly ? { rate_category: visit.rate_category } : v,
+      visit: registerOnly ? { rate_category: visit.rate_category || preview.data?.policy?.default_rate_category || "general" } : v,
       billing: {
         packages,
         ...(discountAmount > 0 ? { [discount.mode === "percent" ? "discount_percent" : "discount_amount"]: discount.value, discount_reason: discount.reason } : {}),
@@ -222,7 +240,7 @@ export function OPDRegistrationPage() {
     } finally {
       setSaving(false)
     }
-  }, [patient, visit, existing, abha, consents, consentMethod, packages, discount, discountAmount, needsApprover, settlement, payments, sendForApproval, useAge, registerOnly])
+  }, [patient, visit, existing, abha, consents, consentMethod, packages, discount, discountAmount, needsApprover, settlement, payments, sendForApproval, useAge, registerOnly, preview.data])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -383,8 +401,9 @@ export function OPDRegistrationPage() {
       {!registerOnly && <Card padded>
         <div className="text-[13px] font-semibold mb-2">Visit</div>
         <div className="grid grid-cols-2 md:grid-cols-6 gap-2.5">
-          <label className="block md:col-span-2"><span className={label}>Department</span><select className={input} value={visit.department} onChange={(e) => { setV("department", e.target.value); setV("doctor", "") }}><option value="">All</option>{(departments.data ?? []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
-          <label className="block md:col-span-2"><span className={label}>Doctor *</span><select className={input} value={visit.doctor} onChange={(e) => setV("doctor", e.target.value)}><option value="">—</option>{doctorOptions.map((d) => <option key={d.id} value={d.id}>Dr. {d.name}{d.speciality ? ` · ${d.speciality}` : ""}</option>)}</select>{err("doctor")}</label>
+          <label className="block md:col-span-2"><span className={label}>Department</span><select className={input} value={visit.department} onChange={(e) => { setV("department", e.target.value); setV("doctor", ""); setV("slot", "") }}><option value="">All</option>{(departments.data ?? []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+          <label className="block md:col-span-2"><span className={label}>Doctor *</span><select className={input} value={visit.doctor} onChange={(e) => { setV("doctor", e.target.value); setV("slot", "") }}><option value="">—</option>{doctorOptions.map((d) => <option key={d.id} value={d.id}>Dr. {d.name}{d.speciality ? ` · ${d.speciality}` : ""}</option>)}</select>{err("doctor")}</label>
+          <label className="block md:col-span-2"><span className={label}>Slot</span><select className={input} value={visit.slot} onChange={(e) => setV("slot", e.target.value)} disabled={!visit.doctor}><option value="">{visit.doctor ? ((slots.data ?? []).length ? "Next available / walk-in" : "No slots available") : "Choose a doctor first"}</option>{(slots.data ?? []).map((s) => <option key={s.id} value={s.id}>{String(s.start_time).slice(0, 5)} – {String(s.end_time).slice(0, 5)}</option>)}</select>{err("slot")}</label>
           <label className="block "><span className={label}>Visit type</span><select className={input} value={visit.visit_type} onChange={(e) => setV("visit_type", e.target.value)}><option value="">Auto{preview.data ? `: ${preview.data.visit_type_label}` : ""}</option><option value="new">New</option><option value="follow_up">Follow-up (paid)</option><option value="free_follow_up">Follow-up (free)</option></select></label>
           <label className="block "><span className={label}>Case</span><select className={input} value={visit.case_type} onChange={(e) => setV("case_type", e.target.value)}><option value="new_complaint">New complaint</option><option value="old_complaint">Same complaint</option></select></label>
         </div>

@@ -1,6 +1,5 @@
 import { useState, useMemo, useEffect } from "react"
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom"
-import { IdleLock } from "./IdleLock"
 import { LicenseBanner } from "./LicenseBanner"
 import { WebChatAlerts } from "./WebChatAlerts"
 import { GlobalRecordDrawer } from "../components/record/GlobalRecordDrawer"
@@ -57,8 +56,7 @@ function NavRow({ item }: { item: (typeof allNav)[number] }) {
     <NavLink
       to={item.path}
       className={() =>
-        `flex items-center justify-between gap-2 px-[9px] py-[8px] rounded-control text-[13px] mb-[1px] ${
-          isSelected ? "font-semibold text-brand bg-brand-tint-strong" : "font-normal text-ink-2 hover:bg-page"
+        `flex items-center justify-between gap-2 px-[9px] py-[8px] rounded-control text-[13px] mb-[1px] ${isSelected ? "font-semibold text-brand bg-brand-tint-strong" : "font-normal text-ink-2 hover:bg-page"
         }`
       }
     >
@@ -196,7 +194,7 @@ export function Shell() {
     try {
       const saved = localStorage.getItem("platform_mode")
       if (saved === "hospital" || saved === "saas") return saved
-    } catch {}
+    } catch { }
     return isSaasUser ? "saas" : "hospital"
   })
 
@@ -287,7 +285,7 @@ export function Shell() {
               showToast(`Attached to hospital branch: ${target.name}`)
             }
           })
-          .catch(() => {})
+          .catch(() => { })
       }
     }
   }, [isSaasUser, isInSaasMode, user?.hospital, availableBranches])
@@ -346,7 +344,7 @@ export function Shell() {
     // so it can't be replayed after logout. Local state is cleared and the user is
     // navigated away regardless of whether this call succeeds — a network
     // hiccup on logout must never trap the user on an authenticated page.
-    logoutRequest().catch(() => {})
+    logoutRequest().catch(() => { })
     logout()
     navigate("/login")
   }
@@ -357,15 +355,13 @@ export function Shell() {
       {isNavOpen && <div className="fixed inset-0 z-40 bg-slate-950/40 lg:hidden" onClick={() => setIsNavOpen(false)} aria-hidden="true" />}
       <div
         data-admin-header={isInSaasMode ? "" : undefined}
-        className={`w-[226px] shrink-0 border-r border-border flex flex-col fixed inset-y-0 left-0 z-50 transition-transform duration-200 lg:static lg:translate-x-0 ${
-          isNavOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
-        } ${isInSaasMode ? "bg-admin" : "bg-sidebar"}`}
+        className={`w-[226px] shrink-0 border-r border-border flex flex-col fixed inset-y-0 left-0 z-50 transition-transform duration-200 lg:static lg:translate-x-0 ${isNavOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
+          } ${isInSaasMode ? "bg-admin" : "bg-sidebar"}`}
       >
         <div className="px-[18px] pt-[18px] pb-[14px] border-b border-border-soft flex items-center gap-[10px]">
           <div
-            className={`w-8 h-8 rounded-lg text-white flex items-center justify-center font-bold text-sm shadow-xs shrink-0 ${
-              isInSaasMode ? "bg-white/15" : "bg-brand"
-            }`}
+            className={`w-8 h-8 rounded-lg text-white flex items-center justify-center font-bold text-sm shadow-xs shrink-0 ${isInSaasMode ? "bg-white/15" : "bg-brand"
+              }`}
           >
             {isInSaasMode ? "⚡" : "🏥"}
           </div>
@@ -389,9 +385,8 @@ export function Shell() {
                   localStorage.setItem("platform_mode", "saas")
                   navigate("/saas")
                 }}
-                className={`flex-1 h-7 rounded-[6px] text-[11px] font-bold flex items-center justify-center gap-1 transition-colors ${
-                  isInSaasMode ? "bg-white text-admin shadow-2xs" : "text-ink-4 hover:text-ink-2"
-                }`}
+                className={`flex-1 h-7 rounded-[6px] text-[11px] font-bold flex items-center justify-center gap-1 transition-colors ${isInSaasMode ? "bg-white text-admin shadow-2xs" : "text-ink-4 hover:text-ink-2"
+                  }`}
               >
                 <span>⚡</span>
                 <span>SaaS Mode</span>
@@ -400,9 +395,8 @@ export function Shell() {
                 onClick={() => {
                   openHospitalAccess(user?.hospital ?? availableBranches[0]?.id)
                 }}
-                className={`flex-1 h-7 rounded-[6px] text-[11px] font-bold flex items-center justify-center gap-1 transition-colors ${
-                  !isInSaasMode ? "bg-surface text-brand shadow-2xs border border-border-soft" : "text-ink-4 hover:text-ink-2"
-                }`}
+                className={`flex-1 h-7 rounded-[6px] text-[11px] font-bold flex items-center justify-center gap-1 transition-colors ${!isInSaasMode ? "bg-surface text-brand shadow-2xs border border-border-soft" : "text-ink-4 hover:text-ink-2"
+                  }`}
               >
                 <span>🏥</span>
                 <span>Hospital Ops</span>
@@ -431,18 +425,16 @@ export function Shell() {
                 <div className="flex items-center gap-[3px] p-[3px] mb-3 bg-page rounded-control border border-border-soft">
                   <button
                     onClick={() => switchDomain("crm")}
-                    className={`flex-1 h-7 rounded-[6px] text-[12px] font-semibold flex items-center justify-center gap-1.5 transition-colors ${
-                      activeDomain === "crm" ? "bg-surface text-brand shadow-2xs" : "text-ink-4 hover:text-ink-2"
-                    }`}
+                    className={`flex-1 h-7 rounded-[6px] text-[12px] font-semibold flex items-center justify-center gap-1.5 transition-colors ${activeDomain === "crm" ? "bg-surface text-brand shadow-2xs" : "text-ink-4 hover:text-ink-2"
+                      }`}
                   >
                     <span>💼</span>
                     <span>CRM</span>
                   </button>
                   <button
                     onClick={() => switchDomain("erp")}
-                    className={`flex-1 h-7 rounded-[6px] text-[12px] font-semibold flex items-center justify-center gap-1.5 transition-colors ${
-                      activeDomain === "erp" ? "bg-surface text-brand shadow-2xs" : "text-ink-4 hover:text-ink-2"
-                    }`}
+                    className={`flex-1 h-7 rounded-[6px] text-[12px] font-semibold flex items-center justify-center gap-1.5 transition-colors ${activeDomain === "erp" ? "bg-surface text-brand shadow-2xs" : "text-ink-4 hover:text-ink-2"
+                      }`}
                   >
                     <span>🏥</span>
                     <span>HMS</span>
@@ -530,7 +522,7 @@ export function Shell() {
             {active ? t(active.subKey) : ""}
           </div>
           <div className="flex-1 min-w-2" />
-          
+
           <div className="hidden lg:flex items-center gap-2 h-8 px-2.5 border border-border-strong rounded-control flex-none w-[160px] xl:w-[250px] min-w-0 text-ink text-[13px] bg-page focus-within:border-brand transition-colors">
             <span className="text-xs text-ink-4 shrink-0">🔍</span>
             <input
@@ -573,11 +565,10 @@ export function Shell() {
             <div className="relative">
               <button
                 onClick={() => setIsBranchOpen(!isBranchOpen)}
-                className={`flex items-center gap-2 h-8 px-3 border rounded-control text-xs font-semibold transition-all shadow-2xs cursor-pointer ${
-                  !user?.hospital
+                className={`flex items-center gap-2 h-8 px-3 border rounded-control text-xs font-semibold transition-all shadow-2xs cursor-pointer ${!user?.hospital
                     ? "border-warning bg-warning-bg text-warning-text hover:bg-warning-bg font-bold animate-pulse"
                     : "border-brand-border bg-surface text-ink-2 hover:bg-page"
-                }`}
+                  }`}
               >
                 {!user?.hospital ? (
                   <span>⚠️</span>
@@ -605,11 +596,10 @@ export function Shell() {
                         <button
                           key={h.id}
                           onClick={() => handleSwitchBranch(h.id)}
-                          className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between transition-colors cursor-pointer ${
-                            isSelected
+                          className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between transition-colors cursor-pointer ${isSelected
                               ? "bg-accent-tint text-accent font-bold"
                               : "text-ink hover:bg-page"
-                          }`}
+                            }`}
                         >
                           <div className="flex items-center gap-2 truncate pr-2">
                             <span className="text-sm">📍</span>
@@ -630,11 +620,10 @@ export function Shell() {
           <button
             onClick={toggleCompactMode}
             title="Toggle Compact View Density (Alt+C)"
-            className={`h-8 px-2.5 border rounded-control text-xs font-semibold hidden md:flex items-center gap-1.5 transition-colors ${
-              isCompactMode
+            className={`h-8 px-2.5 border rounded-control text-xs font-semibold hidden md:flex items-center gap-1.5 transition-colors ${isCompactMode
                 ? "bg-brand-tint text-brand border-brand shadow-xs"
                 : "border-border text-ink-3 hover:bg-page"
-            }`}
+              }`}
           >
             <span>📐</span>
             <span className="hidden 2xl:inline">{isCompactMode ? "Compact" : "Standard"}</span>
@@ -658,17 +647,15 @@ export function Shell() {
           <div className="hidden md:flex flex-none min-w-[86px] border border-border rounded-control overflow-hidden">
             <button
               onClick={() => i18n.changeLanguage("en")}
-              className={`flex-none whitespace-nowrap px-2.5 h-8 flex items-center text-[12px] font-semibold ${
-                i18n.language === "en" ? "bg-brand-tint text-brand" : "bg-transparent text-ink-4"
-              }`}
+              className={`flex-none whitespace-nowrap px-2.5 h-8 flex items-center text-[12px] font-semibold ${i18n.language === "en" ? "bg-brand-tint text-brand" : "bg-transparent text-ink-4"
+                }`}
             >
               EN
             </button>
             <button
               onClick={() => i18n.changeLanguage("mr")}
-              className={`flex-none whitespace-nowrap px-2.5 h-8 flex items-center text-[12px] font-semibold border-l border-border ${
-                i18n.language === "mr" ? "bg-brand-tint text-brand" : "bg-transparent text-ink-4"
-              }`}
+              className={`flex-none whitespace-nowrap px-2.5 h-8 flex items-center text-[12px] font-semibold border-l border-border ${i18n.language === "mr" ? "bg-brand-tint text-brand" : "bg-transparent text-ink-4"
+                }`}
             >
               मराठी
             </button>
@@ -738,7 +725,6 @@ export function Shell() {
           </div>
         )}
 
-        <IdleLock />
         <LicenseBanner />
         <WebChatAlerts />
         <GlobalRecordDrawer />
@@ -763,11 +749,11 @@ export function Shell() {
             style={
               quickActionsDrag.position
                 ? {
-                    left: `${quickActionsDrag.position.x}px`,
-                    top: `${quickActionsDrag.position.y}px`,
-                    right: "auto",
-                    bottom: "auto",
-                  }
+                  left: `${quickActionsDrag.position.x}px`,
+                  top: `${quickActionsDrag.position.y}px`,
+                  right: "auto",
+                  bottom: "auto",
+                }
                 : undefined
             }
             className={
@@ -782,15 +768,13 @@ export function Shell() {
                 role="dialog"
                 aria-modal="true"
                 aria-label="Quick Actions"
-                className={`absolute ${
-                  quickActionsDrag.position && quickActionsDrag.position.y < 260
+                className={`absolute ${quickActionsDrag.position && quickActionsDrag.position.y < 260
                     ? "top-full mt-2"
                     : "bottom-full mb-2"
-                } ${
-                  quickActionsDrag.position && quickActionsDrag.position.x < 260
+                  } ${quickActionsDrag.position && quickActionsDrag.position.x < 260
                     ? "left-0"
                     : "right-0"
-                } bg-surface/98 backdrop-blur-md border border-border-strong rounded-2xl shadow-2xl p-3.5 w-64 flex flex-col gap-2 animate-in fade-in slide-in-from-bottom-2 duration-200 z-50`}
+                  } bg-surface/98 backdrop-blur-md border border-border-strong rounded-2xl shadow-2xl p-3.5 w-64 flex flex-col gap-2 animate-in fade-in slide-in-from-bottom-2 duration-200 z-50`}
               >
                 <div className="flex items-center justify-between pb-2 border-b border-border">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-ink">
@@ -894,9 +878,8 @@ export function Shell() {
               aria-expanded={isFabOpen}
               aria-label="Quick Actions"
               title="Quick Actions & Hotkeys (Alt+N, Alt+A, Alt+H) • Drag to move anywhere"
-              className={`relative group w-12 h-12 rounded-full bg-slate-900/95 hover:bg-slate-900 text-white shadow-xl hover:shadow-2xl flex items-center justify-center transition-transform duration-150 active:scale-95 border border-slate-700/80 ${
-                quickActionsDrag.isDragging ? "cursor-grabbing scale-110 shadow-2xl ring-2 ring-amber-400" : "cursor-grab hover:scale-110"
-              }`}
+              className={`relative group w-12 h-12 rounded-full bg-slate-900/95 hover:bg-slate-900 text-white shadow-xl hover:shadow-2xl flex items-center justify-center transition-transform duration-150 active:scale-95 border border-slate-700/80 ${quickActionsDrag.isDragging ? "cursor-grabbing scale-110 shadow-2xl ring-2 ring-amber-400" : "cursor-grab hover:scale-110"
+                }`}
             >
               <span className="text-amber-400 text-base font-bold group-hover:scale-110 transition-transform pointer-events-none">
                 {isFabOpen ? "✕" : "⚡"}
